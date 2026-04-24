@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Underground Cable Fault Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* --- Global Styles --- */
+    :root {
+      --primary: #2c3e50;
+      --secondary: #34495e;
+      --accent: #3498db;
+      --success: #2ecc71;
+      --warning: #f1c40f;
+      --danger: #e74c3c;
+      --bg: #f5f6fa;
+      --text: #333;
+    }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    
+    /* --- Navigation Bar --- */
+    nav { background: var(--primary); color: white; display: flex; justify-content: space-between; padding: 15px 30px; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+    .nav-left { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: bold; }
+    .nav-center button { background: none; border: none; color: white; margin: 0 10px; font-size: 1rem; cursor: pointer; transition: 0.3s; }
+    .nav-center button:hover { color: var(--accent); }
+    .nav-right button { background: var(--accent); border: none; color: white; padding: 8px 15px; border-radius: 4px; cursor: pointer; }
+    
+    /* --- Main Container --- */
+    .container { max-width: 1200px; margin: 30px auto; padding: 0 20px; min-height: 70vh; }
+    
+    /* --- Authentication Forms --- */
+    .auth-box { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 400px; margin: 50px auto; text-align: center; }
+    .auth-box input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; }
+    .auth-box button { width: 100%; padding: 10px; background: var(--accent); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 1rem; }
+    
+    /* --- Dashboard Layout --- */
+    .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    
+    /* --- Visual Cables --- */
+    .cables-container { 
+      display: flex; 
+      justify-content: space-around; 
+      height: 450px; 
+      align-items: flex-end; 
+      padding-top: 20px; 
+    }
+    
+    .cable-wrapper { 
+      display: flex; 
+      flex-direction: column; 
+      align-items: center; 
+      width: 120px; 
+    }
+    
+    .cable-label { 
+      font-weight: bold; 
+      margin-bottom: 10px; 
+      font-size: 1.2rem; 
+    }
+    
+    .cable { 
+      width: 90px; 
+      height: 350px; 
+      background: var(--success); 
+      display: flex; 
+      flex-direction: column; 
+      border-radius: 6px; 
+      overflow: hidden; 
+      position: relative; 
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    }
+    
+    .section { 
+      flex: 1; 
+      border-bottom: 1px solid rgba(255,255,255,0.6); 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      color: #fff; 
+      font-size: 0.85rem; 
+      font-weight: bold; 
+      transition: background 0.3s; 
+      text-align: center; 
+      padding: 5px;
+      line-height: 1.3;
+    }
+    
+    .section:last-child { 
+      border-bottom: none; 
+    }
+    
+    /* Fault Animation */
+    @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    .faulty-section { background: var(--danger) !important; color: white; animation: blink 1s infinite; border-top: 2px dashed black; border-bottom: 2px dashed black; }
+    
+    /* --- Info Panel --- */
+    .info-panel p { font-size: 1.1rem; margin: 10px 0; padding: 10px; background: #eee; border-radius: 4px; }
+    .alert-box { background: var(--danger); color: white; padding: 15px; border-radius: 4px; margin-bottom: 15px; font-weight: bold; text-align: center; font-size: 1.2rem; }
+    
+    /* --- Footer --- */
+    footer { background: var(--secondary); color: white; text-align: center; padding: 20px; margin-top: 40px; }
+    footer p { margin: 5px 0; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-left">
+      <span>⚡</span> CableFault Pro
+    </div>
+    <div class="nav-center" id="nav-links" class="hidden">
+      <button onclick="showPage('dashboard')">Home</button>
+      <button onclick="showPage('details')">Details</button>
+      <button onclick="showPage('contact')">Contact Us</button>
+    </div>
+    <div class="nav-right">
+      <span id="user-display" class="hidden" style="margin-right:15px;"></span>
+      <button id="auth-btn" onclick="toggleAuth()">Login</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    
+    <div id="auth-page" class="auth-box">
+      <h2>System Access</h2>
+      <input type="email" id="email" placeholder="Email Address">
+      <input type="password" id="password" placeholder="Password">
+      <button onclick="performLogin()">Login / Sign Up</button>
+      <p style="font-size: 0.8rem; margin-top: 15px;">*For demonstration, enter any email to access the system.</p>
+    </div>
+
+    <div id="dashboard-page" class="hidden">
+      <div id="fault-alert" class="alert-box hidden">⚠ FAULT DETECTED IN SYSTEM ⚠</div>
+      
+      <div class="dashboard-grid">
+        <div class="card">
+          <h3>Cable Visualization (0 - 4 KM)</h3>
+          <div class="cables-container">
+            <div class="cable-wrapper">
+              <div class="cable-label" style="color: red;">R Phase</div>
+              <div class="cable" id="cable-R">
+                <div class="section" id="R-sec-4">Sec 4<br>(3-4km)</div>
+                <div class="section" id="R-sec-3">Sec 3<br>(2-3km)</div>
+                <div class="section" id="R-sec-2">Sec 2<br>(1-2km)</div>
+                <div class="section" id="R-sec-1">Sec 1<br>(0-1km)</div>
+              </div>
+            </div>
+            <div class="cable-wrapper">
+              <div class="cable-label" style="color: #d35400;">Y Phase</div>
+              <div class="cable" id="cable-Y">
+                <div class="section" id="Y-sec-4">Sec 4</div>
+                <div class="section" id="Y-sec-3">Sec 3</div>
+                <div class="section" id="Y-sec-2">Sec 2</div>
+                <div class="section" id="Y-sec-1">Sec 1</div>
+              </div>
+            </div>
+            <div class="cable-wrapper">
+              <div class="cable-label" style="color: blue;">B Phase</div>
+              <div class="cable" id="cable-B">
+                <div class="section" id="B-sec-4">Sec 4</div>
+                <div class="section" id="B-sec-3">Sec 3</div>
+                <div class="section" id="B-sec-2">Sec 2</div>
+                <div class="section" id="B-sec-1">Sec 1</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>System Status</h3>
+          <div class="info-panel">
+            <p><strong>Status:</strong> <span id="sys-status" style="color: var(--success); font-weight: bold;">Normal</span></p>
+            <p><strong>R Phase Distance:</strong> <span id="dist-r">--</span></p>
+            <p><strong>Y Phase Distance:</strong> <span id="dist-y">--</span></p>
+            <p><strong>B Phase Distance:</strong> <span id="dist-b">--</span></p>
+            <p style="font-size: 0.9rem; color: #777;">Last Updated: <span id="timestamp">--</span></p>
+          </div>
+          <canvas id="faultChart" style="margin-top: 20px;"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div id="details-page" class="hidden card">
+      <h2>Project Details</h2>
+      <p>This project detects underground cable faults using an ESP32 microcontroller. When a fault occurs, the voltage drop across the resistors changes based on the distance of the fault. The microcontroller reads these analog values, calculates the distance, and sends the data to Firebase.</p>
+      <h3>Working Principle</h3>
+      <p>Based on Ohm's Law, the voltage drop across the cable varies proportionally with the length of the cable. If a short circuit occurs, the ADC reads the voltage drop and maps it to a specific distance up to 4 Kilometers.</p>
+      <h3>Advantages</h3>
+      <ul>
+        <li>Quick fault location identification.</li>
+        <li>Real-time monitoring from anywhere via Web Dashboard.</li>
+        <li>Reduces manual labor and digging time.</li>
+      </ul>
+    </div>
+
+    <div id="contact-page" class="hidden auth-box" style="max-width: 600px;">
+      <h2>Contact Us</h2>
+      <input type="text" placeholder="Your Name">
+      <input type="email" placeholder="Your Email">
+      <textarea placeholder="Your Message" style="width: 90%; padding: 10px; margin: 10px 0; height: 100px; border: 1px solid #ccc; border-radius: 4px;"></textarea>
+      <button onclick="alert('Message Sent Successfully!')">Submit</button>
+    </div>
+
+  </div>
+
+  <footer>
+    <p><strong>CableFault Pro Dashboard</strong></p>
+    <p>Developed by: Akanksha, Shraddha, Abhishek</p>
+    <p>College Name | Contact: support@cablefault.edu</p>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+
+    // 🔥 YOUR FIREBASE CONFIGURATION
+    const firebaseConfig = {
+      apiKey: "AIzaSyCUQkCPRL0juNQdwNh3HLw6fWuCU_zKlJE",
+      databaseURL: "https://undergroun-cable-fault-default-rtdb.firebaseio.com"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // --- 1. AUTHENTICATION & NAVIGATION LOGIC ---
+    let isLoggedIn = false;
+
+    window.toggleAuth = function() {
+      if(isLoggedIn) {
+        // Logout Process
+        isLoggedIn = false;
+        document.getElementById('user-display').innerText = "";
+        document.getElementById('auth-btn').innerText = "Login";
+        showPage('auth');
+      }
+    }
+
+    window.performLogin = function() {
+      const email = document.getElementById('email').value;
+      if(email) {
+        isLoggedIn = true;
+        document.getElementById('user-display').innerText = `User: ${email.split('@')[0]}`;
+        document.getElementById('user-display').classList.remove('hidden');
+        document.getElementById('auth-btn').innerText = "Logout";
+        showPage('dashboard');
+      } else {
+        alert("Please enter an email to login.");
+      }
+    }
+
+    window.showPage = function(pageId) {
+      if(!isLoggedIn && pageId === 'dashboard') {
+        alert("Please login first to view the dashboard.");
+        pageId = 'auth';
+      }
+      
+      // Hide all sections
+      document.getElementById('auth-page').classList.add('hidden');
+      document.getElementById('dashboard-page').classList.add('hidden');
+      document.getElementById('details-page').classList.add('hidden');
+      document.getElementById('contact-page').classList.add('hidden');
+      
+      // Show requested section
+      document.getElementById(`${pageId}-page`).classList.remove('hidden');
+      
+      // Toggle Nav Links based on Auth
+      if(isLoggedIn) {
+        document.getElementById('nav-links').classList.remove('hidden');
+      } else {
+        document.getElementById('nav-links').classList.add('hidden');
+      }
+    }
+
+    // Initialize View on load
+    showPage('auth');
+
+    // --- 2. CHART SETUP ---
+    const ctx = document.getElementById('faultChart').getContext('2d');
+    let chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'R Phase', borderColor: 'red', data: [], tension: 0.3 },
+          { label: 'Y Phase', borderColor: '#f1c40f', data: [], tension: 0.3 },
+          { label: 'B Phase', borderColor: 'blue', data: [], tension: 0.3 }
+        ]
+      },
+      options: { 
+        responsive: true, 
+        scales: { 
+          y: { 
+            beginAtZero: true, 
+            max: 5, // Set max slightly above 4KM for headroom
+            title: { display: true, text: 'Distance (KM)' }
+          } 
+        } 
+      }
+    });
+
+    // --- 3. REAL-TIME DATA PROCESSING & VISUALIZATION ---
+    function updateVisualCable(phase, distance) {
+      // 1. Reset cable styles to Normal (Green)
+      document.getElementById(`cable-${phase}`).style.background = 'var(--success)';
+      [1, 2, 3, 4].forEach(sec => {
+        const sectionEl = document.getElementById(`${phase}-sec-${sec}`);
+        sectionEl.classList.remove('faulty-section');
+        // Reset text back to normal
+        if(phase === 'R') {
+            sectionEl.innerHTML = `Sec ${sec}<br>(${sec-1}-${sec}km)`;
+        } else {
+            sectionEl.innerHTML = `Sec ${sec}`;
+        }
+      });
+
+      // 2. Apply Fault Logic (Supports up to 4KM now)
+      if (distance > 0 && distance <= 4) {
+        let section = Math.ceil(distance); 
+        if (section === 0) section = 1; 
+        
+        // Dim the rest of the healthy cable
+        document.getElementById(`cable-${phase}`).style.background = '#ccc'; 
+        
+        // Highlight the specific faulty section
+        const faultyElement = document.getElementById(`${phase}-sec-${section}`);
+        faultyElement.classList.add('faulty-section');
+        faultyElement.innerHTML = `⚠ FAULT<br>${distance} KM`;
+        
+        return true; // Fault detected
+      }
+      return false; // No fault
+    }
+
+    // Listen to Firebase "CableFault" Node
+    onValue(ref(db, "CableFault"), (snap) => {
+      const d = snap.val();
+      if(!d) return;
+
+      const rDist = parseFloat(d.R);
+      const yDist = parseFloat(d.Y);
+      const bDist = parseFloat(d.B);
+
+      // Update Text Info Panel
+      document.getElementById("dist-r").innerText = rDist === 0 ? "No Fault" : `${rDist} KM`;
+      document.getElementById("dist-y").innerText = yDist === 0 ? "No Fault" : `${yDist} KM`;
+      document.getElementById("dist-b").innerText = bDist === 0 ? "No Fault" : `${bDist} KM`;
+      document.getElementById("timestamp").innerText = new Date().toLocaleTimeString();
+
+      // Update Visual Cables
+      const rFault = updateVisualCable('R', rDist);
+      const yFault = updateVisualCable('Y', yDist);
+      const bFault = updateVisualCable('B', bDist);
+
+      // Handle Alerts & Chart Updates
+      const alertBox = document.getElementById('fault-alert');
+      const statusText = document.getElementById('sys-status');
+      
+      if(rFault || yFault || bFault) {
+        alertBox.classList.remove('hidden');
+        statusText.innerText = "FAULT DETECTED";
+        statusText.style.color = "var(--danger)";
+        
+        // Push data to chart
+        const time = new Date().toLocaleTimeString();
+        if(chart.data.labels.length > 10) chart.data.labels.shift(); 
+        chart.data.labels.push(time);
+        
+        if(chart.data.datasets[0].data.length > 10) {
+          chart.data.datasets.forEach(ds => ds.data.shift());
+        }
+        chart.data.datasets[0].data.push(rDist);
+        chart.data.datasets[1].data.push(yDist);
+        chart.data.datasets[2].data.push(bDist);
+        chart.update();
+      } else {
+        alertBox.classList.add('hidden');
+        statusText.innerText = "Normal";
+        statusText.style.color = "var(--success)";
+      }
+    });
+
+  </script>
+</body>
+</html>
